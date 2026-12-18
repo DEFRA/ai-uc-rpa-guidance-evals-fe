@@ -10,10 +10,13 @@ on:
       - synchronize
       - ready_for_review
 
+permissions:
+  contents: read
+
 jobs:
   security-scan:
     name: Security Scanning
-    uses: ./.github/workflows/scan.yaml
+    uses: ./.github/workflows/scan.yml
     secrets: inherit
 
   pr-validator:

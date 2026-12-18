@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Check for unpinned dependencies in package.json and package-lock.json
+# Check for unpinned dependencies in package.json, package-lock.json, Dockerfile and Compose files
 set -e
 
 check_package_json() {
@@ -53,9 +53,71 @@ check_package_lock_json() {
   return 0
 }
 
-# Check both files
+check_dockerfile() {
+  local filename="$1"
+  local stages=()
+  local errors=0
+
+  if [[ ! -f "$filename" ]]; then
+    return 0
+  fi
+
+  while read -r image stage; do
+    if [[ "$image" == *'${'* ]]; then
+      echo "ERROR: Base image built from an ARG in $filename: $image"
+      errors=1
+    elif [[ "$image" == "scratch" || " ${stages[*]} " == *" $image "* ]]; then
+      :
+    elif [[ "${image##*/}" != *:* || "$image" == *:latest || "$image" == *:latest@* ]]; then
+      echo "ERROR: Base image not pinned to an exact tag in $filename: $image"
+      errors=1
+    fi
+
+    if [[ -n "$stage" ]]; then
+      stages+=("$stage")
+    fi
+  done < <(awk 'toupper($1) == "FROM" {
+    image = ""; stage = ""
+    for (i = 2; i <= NF; i++) {
+      if ($i ~ /^--/) continue
+      if (image == "") { image = $i; continue }
+      if (toupper($i) == "AS") { stage = $(i + 1); break }
+    }
+    print image, stage
+  }' "$filename")
+
+  return $errors
+}
+
+check_compose_file() {
+  local filename="$1"
+
+  if [[ ! -f "$filename" ]]; then
+    return 0
+  fi
+
+  local undigested
+  undigested=$(grep -nE '^[[:space:]]*image:' "$filename" | grep -v '@sha256:' || true)
+
+  if [[ -n "$undigested" ]]; then
+    echo "ERROR: Compose images without a sha256 digest in $filename:"
+    echo "$undigested"
+    return 1
+  fi
+
+  return 0
+}
+
+# Check npm manifests
 check_package_json "package.json"
 check_package_lock_json "package-lock.json"
 
-echo "All dependencies are properly pinned."
+# Check Dockerfile and Compose files
+check_dockerfile "Dockerfile"
+shopt -s nullglob
+for compose_file in compose*.yaml compose*.yml docker-compose*.yaml docker-compose*.yml; do
+  check_compose_file "$compose_file"
+done
+
+echo "All dependencies and images are properly pinned."
 exit 0
