@@ -1,7 +1,7 @@
 ARG PORT=3000
 ARG PORT_DEBUG=9229
 
-FROM defradigital/node-development:3.2.12-node24.23.0 AS development
+FROM defradigital/node-development:3.2.13-node24.24.0 AS development
 ENV TZ="Europe/London"
 
 ARG PORT
@@ -22,7 +22,7 @@ ENV NODE_ENV=production
 
 RUN npm run build
 
-FROM defradigital/node:3.2.12-node24.23.0 AS production
+FROM defradigital/node:3.2.13-node24.24.0 AS production
 ENV TZ="Europe/London"
 
 # Add curl to template.
